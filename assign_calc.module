@@ -6,6 +6,7 @@
  */
 
 use Drupal\Core\Form\FormStateInterface;
+use Drupal\Core\Render\Element;
 use Drupal\node\NodeInterface;
 
 // phpcs:disable
@@ -38,14 +39,21 @@ function assign_calc_form_alter(&$form, FormStateInterface $form_state, $form_id
  * Adds assign_calc attributes.
  */
 function assign_calc_preprocess_node(&$variables) {
-  if ($variables['node']->getType() == 'assignment') {
+  if ($variables['node']->getType() !== 'assignment') {
+    return;
+  }
+  // Only fields that are rendered: an assignment can have no body or no steps.
+  if (isset($variables['content']['body'])) {
     $variables['content']['body']['#attributes']['assign_calc'] = BODY;
+  }
+  if (isset($variables['content']['field_steps'])) {
     $variables['content']['field_steps']['#attributes']['assign_calc'] = STEPS;
-    $i = 0;
-    while ($variables['content']['field_steps'][$i]) {
-      $variables['content']['field_steps'][$i]['#attributes']['assign_calc'] = STEP;
-      $variables['content']['field_steps'][$i]['#attributes']['assign_calc_step'] = $i;
-      $i++;
+    // Element::children() lists the rendered steps (deltas 0, 1, ...).
+    // Probing deltas until one is missing read a missing array key on every
+    // page view ("Undefined array key N" on PHP 8).
+    foreach (Element::children($variables['content']['field_steps']) as $delta) {
+      $variables['content']['field_steps'][$delta]['#attributes']['assign_calc'] = STEP;
+      $variables['content']['field_steps'][$delta]['#attributes']['assign_calc_step'] = $delta;
     }
   }
 }
