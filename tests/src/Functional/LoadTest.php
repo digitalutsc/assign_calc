@@ -2,7 +2,10 @@
 
 namespace Drupal\Tests\assign_calc\Functional;
 
+use Drupal\Core\Entity\Entity\EntityFormDisplay;
+use Drupal\Core\Entity\Entity\EntityViewDisplay;
 use Drupal\Core\Url;
+use Drupal\field\Entity\FieldConfig;
 use Drupal\Tests\BrowserTestBase;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
@@ -65,6 +68,19 @@ class LoadTest extends BrowserTestBase {
   public function testLoad() {
     $this->drupalGet(Url::fromRoute('<front>'));
     $this->assertSession()->statusCodeEquals(200);
+  }
+
+  /**
+   * Tests that the optional body field and the displays using it install.
+   *
+   * Drupal 11 core no longer ships the node body field storage, so the module
+   * provides it as optional config together with everything that needs it.
+   */
+  public function testBodyFieldInstalled() {
+    $this->assertNotNull(FieldConfig::loadByName('node', 'assignment', 'body'));
+    $this->assertNotNull(EntityFormDisplay::load('node.assignment.default'));
+    $this->assertNotNull(EntityViewDisplay::load('node.assignment.default'));
+    $this->assertNotNull(EntityViewDisplay::load('node.assignment.teaser'));
   }
 
 }
