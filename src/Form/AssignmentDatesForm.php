@@ -2,12 +2,12 @@
 
 namespace Drupal\assign_calc\Form;
 
-use Drupal\Core\Database\Database;
+use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Form\FormBase;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Url;
+use Drupal\node\NodeInterface;
 use Symfony\Component\DependencyInjection\ContainerInterface;
-use Drupal\Core\Database\Connection;
 
 /**
  * Implements an assignment form.
@@ -15,20 +15,20 @@ use Drupal\Core\Database\Connection;
 class AssignmentDatesForm extends FormBase {
 
   /**
-   * The database connection.
+   * The entity type manager.
    *
-   * @var \Drupal\Core\Database\Connection
+   * @var \Drupal\Core\Entity\EntityTypeManagerInterface
    */
-  protected $database;
+  protected $entityTypeManager;
 
   /**
-   * Constructs a assignment form object.
+   * Constructs an assignment form object.
    *
-   * @param \Drupal\Core\Database\Connection $database
-   *   The database connection.
+   * @param \Drupal\Core\Entity\EntityTypeManagerInterface $entity_type_manager
+   *   The entity type manager.
    */
-  public function __construct(Connection $database) {
-    $this->database = $database;
+  public function __construct(EntityTypeManagerInterface $entity_type_manager) {
+    $this->entityTypeManager = $entity_type_manager;
   }
 
   /**
@@ -36,7 +36,7 @@ class AssignmentDatesForm extends FormBase {
    */
   public static function create(ContainerInterface $container) {
     return new static(
-      $container->get('database')
+      $container->get('entity_type.manager')
     );
   }
 
@@ -63,33 +63,20 @@ class AssignmentDatesForm extends FormBase {
       '#title' => $this->t('Date the assignment is due:'),
     ];
 
-    // For php >8.1.
-    if (!isset($this->database->getConnectionOptions()['prefix'])) {
-      return $form;
-    }
-
-    $prf = $this->database->getConnectionOptions()['prefix'];
-    $node = $prf . 'node';
-    $node_field_data = $prf . 'node_field_data';
-    $conn = Database::getConnection();
-    /** @lang MySQL */
-    $result = $conn->query(
-      "SELECT
-         n.nid,
-         ft.title
-      from
-         $node n
-         join $node_field_data ft on ft.nid=n.nid
-      where
-         n.type='assignment'
-      order by ft.title, n.nid
-      ");
-
+    // Published assignments the user can view, by title. An entity query
+    // works on every database and table prefix, and leaves out unpublished
+    // drafts (the assignments library view lists published ones only, too).
+    $storage = $this->entityTypeManager->getStorage('node');
+    $nids = $storage->getQuery()
+      ->accessCheck(TRUE)
+      ->condition('type', 'assignment')
+      ->condition('status', NodeInterface::PUBLISHED)
+      ->sort('title')
+      ->sort('nid')
+      ->execute();
     $list = [];
-    if ($result) {
-      while ($row = $result->fetchAssoc()) {
-        $list[$row['nid']] = $row['title'];
-      }
+    foreach ($storage->loadMultiple($nids) as $nid => $node) {
+      $list[$nid] = $node->label();
     }
     $form['type_options'] = [
       '#type' => 'value',
